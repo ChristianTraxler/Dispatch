@@ -573,6 +573,62 @@ ${p.reopenReason ? `Their note:\n> ${p.reopenReason.split("\n").join("\n> ")}\n\
 }
 
 /* ============================================
+   6b. TICKET CLOSED → ADMIN (opt-in)
+   ============================================ */
+export interface TicketClosedEmailParams {
+  ticketNumber: string;
+  ticketTitle: string;
+  ticketUrl: string;
+  clientName: string;
+  siteDisplayName: string;
+  closedBy: "client" | "admin";
+  closedReason?: string | null;
+}
+
+export function renderTicketClosedEmail(p: TicketClosedEmailParams): { subject: string; html: string; text: string } {
+  const who =
+    p.closedBy === "client"
+      ? `${p.clientName} confirmed the fix`
+      : `You closed this ticket`;
+  const body = `
+${sectionLabel("DISPATCH CLOSED")}
+${headline(`<span style="color:${COLORS.signalGreen};">Closed.</span><br>${escape(p.ticketTitle)}`)}
+${lede(`${escape(who)}. Nothing left to do on this one.`)}
+
+${
+  p.closedReason
+    ? `<div style="margin:0 0 8px 0;">${caps("Reason")}</div>${quoteBlock(escape(p.closedReason).replace(/\n/g, "<br>"))}`
+    : ""
+}
+
+${dataTable(`
+${dataRow("Ticket", `<span style="font-family:${FONT_MONO};font-size:13px;">${escape(p.ticketNumber)}</span>`)}
+${dataRow("Client", escape(p.clientName))}
+${dataRow("Site", escape(p.siteDisplayName))}
+${dataRow("Status", caps("Closed", COLORS.signalGreen))}
+`)}
+
+${button({ href: p.ticketUrl, label: "View the ticket →" })}
+  `.trim();
+
+  const subject = `Closed: ${p.ticketNumber} ${p.ticketTitle}`;
+  const html = shell({
+    title: subject,
+    preheader: `${who}. Ticket ${p.ticketNumber} is closed.`,
+    body,
+  });
+
+  const text = `Ticket ${p.ticketNumber} "${p.ticketTitle}" is closed.
+${who}.
+Client: ${p.clientName}
+Site: ${p.siteDisplayName}
+${p.closedReason ? `Reason: ${p.closedReason}\n` : ""}
+View the ticket: ${p.ticketUrl}${plainTextFooter()}`;
+
+  return { subject, html, text };
+}
+
+/* ============================================
    7. INQUIRY TRANSCRIPT (to admin + client)
    ============================================ */
 export interface InquiryTranscriptMessage {

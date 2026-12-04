@@ -21,6 +21,7 @@ interface InitialState {
   holidays: string[];
   emergencyFeeCents: number;
   outOfTown: boolean;
+  emailOnTicketClosed: boolean;
   vacations: Vacation[];
 }
 
@@ -126,6 +127,8 @@ export function AccountForm({ initial }: { initial: InitialState }) {
   const [oooUntilTime, setOooUntilTime] = useState<string>(initialUntil.time);
   const [oooMessage, setOooMessage] = useState<string>(initial.oooMessage);
   const [outOfTown, setOutOfTown] = useState<boolean>(initial.outOfTown);
+  const [emailOnClose, setEmailOnClose] = useState<boolean>(initial.emailOnTicketClosed);
+  const [savingEmailOnClose, setSavingEmailOnClose] = useState(false);
 
   const [savingHours, setSavingHours] = useState(false);
   const [savingOoo, setSavingOoo] = useState(false);
@@ -203,6 +206,32 @@ export function AccountForm({ initial }: { initial: InitialState }) {
       router.refresh();
     } finally {
       setSavingOoo(false);
+    }
+  }
+
+  // Saves on click (optimistic) and reverts if the write fails.
+  async function toggleEmailOnClose() {
+    const next = !emailOnClose;
+    setEmailOnClose(next);
+    setSavingEmailOnClose(true);
+    try {
+      const res = await fetch("/api/admin/settings", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ emailOnTicketClosed: next }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setEmailOnClose(!next);
+        pushToast({ kind: "error", title: "Save failed", detail: data.error ?? "Couldn't save that." });
+        return;
+      }
+      pushToast({ kind: "info", title: next ? "Closed-ticket emails on" : "Closed-ticket emails off" });
+    } catch {
+      setEmailOnClose(!next);
+      pushToast({ kind: "error", title: "Save failed", detail: "Couldn't save that." });
+    } finally {
+      setSavingEmailOnClose(false);
     }
   }
 
@@ -678,6 +707,28 @@ export function AccountForm({ initial }: { initial: InitialState }) {
 
       <div id="notifications" className="dk-asect">
         <PushToggle />
+
+        <div className="dk-card dk-pad space-y-3 mt-4">
+          <label className="dk-swrow">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={emailOnClose}
+              aria-label="Email me when a ticket is closed"
+              onClick={toggleEmailOnClose}
+              disabled={savingEmailOnClose}
+              className="dk-switch"
+            />
+            <span className="font-semibold text-ink">
+              {emailOnClose ? "Email me when a ticket is closed" : "Closed-ticket emails are off"}
+            </span>
+          </label>
+          <p className="dk-lede" style={{ marginTop: 0 }}>
+            Sends a short email to your admin address whenever a ticket closes,
+            whether the client confirms the fix or you close it yourself. The
+            subject starts with &ldquo;Closed:&rdquo; and the ticket number.
+          </p>
+        </div>
       </div>
 
       <div id="passkeys" className="dk-asect">

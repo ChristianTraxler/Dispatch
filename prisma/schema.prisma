@@ -276,6 +276,8 @@ model AdminSettings {
   outOfTown          Boolean  @default(false) @map("out_of_town")
   // Admin profile picture (storage path); shown beside admin chat messages.
   avatarPath         String?  @map("avatar_path")
+  // Email ADMIN_EMAIL whenever a ticket closes (client confirms or admin closes).
+  emailOnTicketClosed Boolean @default(false) @map("email_on_ticket_closed")
   updatedAt   DateTime  @updatedAt              @map("updated_at")
 
   @@map("admin_settings")

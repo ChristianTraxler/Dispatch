@@ -7,7 +7,9 @@ import {
   sendNewMessageToAdminEmail,
   sendNewMessageToClientEmail,
   sendTicketReopenedEmail,
+  sendTicketClosedEmail,
 } from "@/lib/email";
+import { prisma } from "@/lib/prisma";
 import { ticketNumber } from "@/lib/ticket";
 
 /**
@@ -144,6 +146,7 @@ export async function notifyTicketClosed(
     ? `Closed — ${forPushBody(reason)}`
     : `Closed by our team — ${forPushBody(ticket.title)}`;
   await pushToClient(ticket, appUrl, body);
+  await emailAdminTicketClosed(ticket, appUrl, "admin", reason);
 }
 
 export async function notifyTicketFixed(ticket: NotifyTicket, appUrl: string) {
@@ -193,8 +196,43 @@ export interface NewTicketExtra {
   emergencyFeeAmountCents: number | null;
 }
 
-/** Client confirmed the fix. Push only — no email exists for this event. */
+/**
+ * Opt-in "ticket closed" email to ADMIN_EMAIL (Account > Notifications).
+ * Sent for both close paths so the inbox is a reliable record of what is
+ * no longer open. Never throws: a mail failure must not block the push.
+ */
+async function emailAdminTicketClosed(
+  ticket: NotifyTicket,
+  appUrl: string,
+  closedBy: "client" | "admin",
+  reason?: string | null,
+) {
+  const to = adminEmail();
+  if (!to) return;
+  try {
+    const settings = await prisma.adminSettings.findUnique({
+      where: { id: "global" },
+      select: { emailOnTicketClosed: true },
+    });
+    if (!settings?.emailOnTicketClosed) return;
+    await sendTicketClosedEmail(to, {
+      ticketNumber: ticketNumber(ticket.id, ticket.createdAt),
+      ticketTitle: ticket.title,
+      ticketUrl: adminTicketUrl(appUrl, ticket.id),
+      clientName: ticket.clientAccount.name,
+      siteDisplayName: ticket.site.displayName,
+      closedBy,
+      closedReason: reason,
+    });
+  } catch (err) {
+    console.error("[notify] ticket-closed email failed:", err);
+  }
+}
+
+/** Client confirmed the fix. Optional email to admin (see above), then push. */
 export async function notifyAdminTicketClosed(ticket: NotifyTicket, appUrl: string) {
+  // Email first, push second — see notifyTicketFixed for why.
+  await emailAdminTicketClosed(ticket, appUrl, "client");
   await sendPushToAdmins({
     title: `Closed — ${ticketNumber(ticket.id, ticket.createdAt)}`,
     body: `${forPushBody(ticket.clientAccount.name)} confirmed: ${forPushBody(ticket.title)}`,

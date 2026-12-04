@@ -51,6 +51,7 @@ export default async function AccountPage() {
     holidays: row?.holidays ?? [],
     emergencyFeeCents: row?.emergencyFeeCents ?? 5000,
     outOfTown: row?.outOfTown ?? false,
+    emailOnTicketClosed: row?.emailOnTicketClosed ?? false,
     vacations: upcomingVacations.map((v) => ({
       id: v.id,
       label: v.label,

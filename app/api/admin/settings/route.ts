@@ -29,6 +29,7 @@ export async function GET() {
     holidays: row.holidays,
     emergencyFeeCents: row.emergencyFeeCents,
     outOfTown: row.outOfTown,
+    emailOnTicketClosed: row.emailOnTicketClosed,
   });
 }
 
@@ -42,6 +43,7 @@ interface PatchBody {
   holidays?: string[];
   emergencyFeeCents?: number;
   outOfTown?: boolean;
+  emailOnTicketClosed?: boolean;
 }
 
 const HHMM = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
@@ -177,6 +179,12 @@ export async function PATCH(req: Request) {
     }
     data.outOfTown = body.outOfTown;
   }
+  if (body.emailOnTicketClosed !== undefined) {
+    if (typeof body.emailOnTicketClosed !== "boolean") {
+      return NextResponse.json({ error: "Invalid emailOnTicketClosed." }, { status: 400 });
+    }
+    data.emailOnTicketClosed = body.emailOnTicketClosed;
+  }
 
   if (Object.keys(data).length === 0) {
     return NextResponse.json({ error: "No fields to update." }, { status: 400 });
@@ -199,6 +207,7 @@ export async function PATCH(req: Request) {
         holidays: (data.holidays as string[] | undefined) ?? [],
         emergencyFeeCents: (data.emergencyFeeCents as number | undefined) ?? 5000,
         outOfTown: (data.outOfTown as boolean | undefined) ?? false,
+        emailOnTicketClosed: (data.emailOnTicketClosed as boolean | undefined) ?? false,
       },
     });
 
@@ -248,5 +257,6 @@ export async function PATCH(req: Request) {
     holidays: updated.holidays,
     emergencyFeeCents: updated.emergencyFeeCents,
     outOfTown: updated.outOfTown,
+    emailOnTicketClosed: updated.emailOnTicketClosed,
   });
 }

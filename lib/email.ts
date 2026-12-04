@@ -8,6 +8,7 @@ import {
   renderNewMessageToClientEmail,
   renderAwaitingConfirmationEmail,
   renderTicketReopenedEmail,
+  renderTicketClosedEmail,
   renderInquiryTranscriptEmail,
   renderWaitingInquiryEmail,
   renderInviteReminderEmail,
@@ -22,6 +23,7 @@ import {
   type NewMessageToClientEmailParams,
   type AwaitingConfirmationEmailParams,
   type TicketReopenedEmailParams,
+  type TicketClosedEmailParams,
   type InquiryTranscriptEmailParams,
   type WaitingInquiryEmailParams,
   type InviteReminderEmailParams,
@@ -102,6 +104,14 @@ export async function sendTicketReopenedEmail(
   params: TicketReopenedEmailParams,
 ) {
   const { subject, html, text } = renderTicketReopenedEmail(params);
+  return send({ to, subject, html, text });
+}
+
+export async function sendTicketClosedEmail(
+  to: string,
+  params: TicketClosedEmailParams,
+) {
+  const { subject, html, text } = renderTicketClosedEmail(params);
   return send({ to, subject, html, text });
 }
 
