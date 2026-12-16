@@ -1,5 +1,6 @@
 "use client";
 
+import { saveMessageEdit, CLIENT_EDIT_WINDOW_MS } from "@/lib/message-edit";
 import { useState, useCallback, useRef, useEffect } from "react";
 import Link from "next/link";
 import { ChatThread, type ChatMessage, type ChatAttachment } from "@/components/ChatThread";
@@ -62,6 +63,18 @@ export function QuickChatLauncher({
     setState({ kind: "collapsed" });
     setMenuOpen(false);
     setHistoryOpen(false);
+  }, []);
+
+  const editMessage = useCallback(async (id: string, body: string) => {
+    const ticketId = ticketIdRef.current;
+    if (!ticketId) return false;
+    const saved = await saveMessageEdit(`/api/portal/tickets/${ticketId}/messages/${id}`, body);
+    if (!saved) return false;
+    setState((s) =>
+      s.kind === "open"
+        ? { ...s, messages: s.messages.map((m) => (m.id === id ? { ...m, ...saved } : m)) }
+        : s,
+    );
   }, []);
 
   const sendMessage = useCallback(
@@ -177,7 +190,9 @@ export function QuickChatLauncher({
         return {
           ...s,
           messages: s.messages.map((m) =>
-            m.id === row.id ? { ...m, readAt: row.read_at, body: row.body } : m,
+            m.id === row.id
+              ? { ...m, readAt: row.read_at, body: row.body, editedAt: row.edited_at ?? null }
+              : m,
           ),
         };
       });
@@ -348,6 +363,8 @@ export function QuickChatLauncher({
               otherPartyName="Christian"
               otherPartyOnline={adminOnline || ticketChannelOnline}
               onSendMessage={state.ended ? undefined : sendMessage}
+              onEditMessage={editMessage}
+              editWindowMs={CLIENT_EDIT_WINDOW_MS}
               onTypingChange={state.ended ? undefined : broadcastTyping}
               clientAvatarUrl={clientAvatarUrl ?? null}
               adminAvatarUrl={adminAvatarUrl ?? null}

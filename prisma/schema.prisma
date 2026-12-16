@@ -132,6 +132,7 @@ model Message {
   body        String     @db.Text
   attachments Json?
   readAt      DateTime?  @map("read_at")
+  editedAt    DateTime?  @map("edited_at")
   createdAt   DateTime   @default(now()) @map("created_at")
 
   ticket Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)

@@ -159,6 +159,7 @@ export default async function AdminTicketDetailPage({ params }: PageProps) {
       body: m.body,
       createdAt: m.createdAt.toISOString(),
       readAt: m.readAt?.toISOString() ?? null,
+      editedAt: m.editedAt?.toISOString() ?? null,
       attachments: await hydrateAttachments(m.attachments),
     })),
   );

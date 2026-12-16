@@ -46,6 +46,10 @@ export interface TicketDetailPageProps {
   onSendMessage?: (data: { body: string; attachments: never[] }) => void | Promise<void>;
   /** Fired when the viewer's typing state changes (forwarded to chat thread) */
   onTypingChange?: (isTyping: boolean) => void;
+  /** Saves an edit to one of the viewer's own messages (see ChatThread). */
+  onEditMessage?: (id: string, body: string) => Promise<boolean | void>;
+  /** Edit window for the viewer's messages; omit for no limit. */
+  editWindowMs?: number;
   /** Client clicks "Confirm Fixed", closes the ticket */
   onConfirmFixed?: () => void | Promise<void>;
   /** Client clicks "Issue Persists", reopens the ticket */
@@ -80,6 +84,8 @@ export function TicketDetailPage({
   otherPartyTyping = false,
   onSendMessage,
   onTypingChange,
+  onEditMessage,
+  editWindowMs,
   onConfirmFixed,
   onReopen,
   onStatusChange,
@@ -188,6 +194,8 @@ export function TicketDetailPage({
               otherPartyTyping={otherPartyTyping}
               onSendMessage={onSendMessage as never}
               onTypingChange={onTypingChange}
+              onEditMessage={onEditMessage}
+              editWindowMs={editWindowMs}
               clientAvatarUrl={clientAvatarUrl ?? null}
               adminAvatarUrl={adminAvatarUrl ?? null}
               clientName={clientName}
@@ -372,6 +380,8 @@ export function TicketDetailPage({
             otherPartyTyping={otherPartyTyping}
             onSendMessage={onSendMessage as never}
             onTypingChange={onTypingChange}
+            onEditMessage={onEditMessage}
+            editWindowMs={editWindowMs}
             clientAvatarUrl={clientAvatarUrl ?? null}
             adminAvatarUrl={adminAvatarUrl ?? null}
             clientName={clientName}

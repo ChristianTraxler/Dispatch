@@ -1,5 +1,6 @@
 "use client";
 
+import { saveMessageEdit } from "@/lib/message-edit";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -53,6 +54,7 @@ export function AdminTicketDetailClient({
       body: row.body,
       createdAt: row.created_at,
       readAt: row.read_at,
+      editedAt: row.edited_at ?? null,
     }),
     [otherPartyName],
   );
@@ -107,6 +109,12 @@ export function AdminTicketDetailClient({
   // this page is open, refresh server data so the status pill, progress
   // timeline, and admin controls reflect it without a manual reload.
   useTicketStatusWatch(ticket.id, () => router.refresh());
+
+  async function onEditMessage(id: string, body: string) {
+    const saved = await saveMessageEdit(`/api/admin/tickets/${ticket.id}/messages/${id}`, body);
+    if (!saved) return false;
+    setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...saved } : m)));
+  }
 
   async function onSendMessage({
     body,
@@ -277,6 +285,7 @@ export function AdminTicketDetailClient({
           otherPartyTyping={otherPartyTyping}
           onSendMessage={inquiryEndedAt ? undefined : (onSendMessage as never)}
           onTypingChange={broadcastTyping}
+          onEditMessage={onEditMessage}
           clientAvatarUrl={clientAvatarUrl}
           adminAvatarUrl={adminAvatarUrl}
           clientName={otherPartyName}

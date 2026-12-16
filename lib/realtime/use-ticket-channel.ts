@@ -12,6 +12,7 @@ export type RawMessageRow = {
   sender_id: string;
   body: string;
   read_at: string | null;
+  edited_at?: string | null;
   created_at: string;
   attachments: unknown;
 };
@@ -24,6 +25,7 @@ function normalizeRow(row: RawMessageRow): RawMessageRow {
     ...row,
     created_at: ensureUtcIso(row.created_at),
     read_at: ensureUtcIso(row.read_at),
+    edited_at: ensureUtcIso(row.edited_at ?? null),
   };
 }
 

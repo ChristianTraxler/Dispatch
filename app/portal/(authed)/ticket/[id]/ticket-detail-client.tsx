@@ -1,5 +1,6 @@
 "use client";
 
+import { saveMessageEdit, CLIENT_EDIT_WINDOW_MS } from "@/lib/message-edit";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -50,6 +51,7 @@ export function TicketDetailClient({
       body: row.body,
       createdAt: row.created_at,
       readAt: row.read_at,
+      editedAt: row.edited_at ?? null,
     }),
     [otherPartyName, myName],
   );
@@ -113,6 +115,12 @@ export function TicketDetailClient({
       () => {},
     );
   }, [ticket.id]);
+
+  async function onEditMessage(id: string, body: string) {
+    const saved = await saveMessageEdit(`/api/portal/tickets/${ticket.id}/messages/${id}`, body);
+    if (!saved) return false;
+    setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...saved } : m)));
+  }
 
   async function onSendMessage({
     body,
@@ -186,6 +194,8 @@ export function TicketDetailClient({
       otherPartyTyping={otherPartyTyping}
       onSendMessage={onSendMessage as never}
       onTypingChange={broadcastTyping}
+      onEditMessage={onEditMessage}
+      editWindowMs={CLIENT_EDIT_WINDOW_MS}
       onConfirmFixed={onConfirmFixed}
       onReopen={onReopen}
       onBack={onBack}

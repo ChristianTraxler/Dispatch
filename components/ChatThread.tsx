@@ -17,6 +17,7 @@ export interface ChatMessage {
   createdAt: string | Date;
   attachments?: ChatAttachment[];
   readAt?: string | Date | null;
+  editedAt?: string | Date | null;
 }
 
 export interface ChatAttachment {
@@ -53,6 +54,11 @@ export interface ChatThreadProps {
   adminAvatarUrl?: string | null;
   /** Display name for the client side (used for the avatar's initials fallback) */
   clientName?: string;
+  /** Saves new text for one of the viewer's own messages. Resolve false to keep
+   *  the composer in edit mode (the caller shows the error). Omit to disable editing. */
+  onEditMessage?: (id: string, body: string) => Promise<boolean | void>;
+  /** How long after sending a message stays editable; omit for no limit. */
+  editWindowMs?: number;
   className?: string;
   style?: CSSProperties;
 }
@@ -93,10 +99,23 @@ export function ChatThread({
   clientAvatarUrl,
   adminAvatarUrl,
   clientName,
+  onEditMessage,
+  editWindowMs,
   className = "",
   style,
 }: ChatThreadProps) {
   const [draft, setDraft] = useState("");
+  // The message being edited in the composer, and the unsent draft to restore after.
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draftBeforeEdit, setDraftBeforeEdit] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+  // Clock for the edit window, ticking only when there is one.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!editWindowMs) return;
+    const t = setInterval(() => setNow(Date.now()), 20_000);
+    return () => clearInterval(t);
+  }, [editWindowMs]);
   const [pendingAttachments, setPendingAttachments] = useState<ChatAttachment[]>([]);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -192,6 +211,53 @@ export function ChatThread({
     else stopTypingSignalNow();
   }
 
+  const ownSender: SenderType = viewerType === "admin" ? "ADMIN" : "CLIENT";
+  // Editing needs a live composer: onSendMessage is undefined once a chat has ended.
+  function canEdit(m: ChatMessage): boolean {
+    if (!onEditMessage || !onSendMessage || m.senderType !== ownSender) return false;
+    if (m.id.startsWith("temp-") || m.id.startsWith("optimistic")) return false;
+    if (!editWindowMs) return true;
+    const sent = new Date(typeof m.createdAt === "string" ? ensureUtcIso(m.createdAt) : m.createdAt).getTime();
+    return now - sent < editWindowMs;
+  }
+
+  function beginEdit(m: ChatMessage) {
+    if (!canEdit(m)) return;
+    stopTypingSignalNow();
+    if (!editingId) setDraftBeforeEdit(draft);
+    setEditingId(m.id);
+    setDraft(m.body);
+    textareaRef.current?.focus();
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+    setDraft(draftBeforeEdit);
+    setDraftBeforeEdit("");
+  }
+
+  const editingMessage = editingId ? messages.find((m) => m.id === editingId) : undefined;
+  const editHasAttachments = (editingMessage?.attachments?.length ?? 0) > 0;
+  const canSaveEdit =
+    !!editingMessage &&
+    draft.trim() !== editingMessage.body &&
+    (draft.trim().length > 0 || editHasAttachments);
+
+  async function handleSaveEdit() {
+    if (!editingId || !onEditMessage || savingEdit) return;
+    if (!canSaveEdit) {
+      if (editingMessage && draft.trim() === editingMessage.body) cancelEdit();
+      return;
+    }
+    setSavingEdit(true);
+    try {
+      const ok = await onEditMessage(editingId, draft.trim());
+      if (ok !== false) cancelEdit();
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
   async function handleSend() {
     const trimmed = draft.trim();
     if (!trimmed && pendingAttachments.length === 0) return;
@@ -207,10 +273,25 @@ export function ChatThread({
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    // Enter sends; Shift+Enter inserts a newline (standard chat-app behaviour).
+    // Enter sends (or saves an edit); Shift+Enter inserts a newline.
     if (e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
       e.preventDefault();
-      handleSend();
+      if (editingId) handleSaveEdit();
+      else handleSend();
+      return;
+    }
+    if (e.key === "Escape" && editingId) {
+      e.preventDefault();
+      cancelEdit();
+      return;
+    }
+    // Up in an empty box edits your last message, as in most chat apps.
+    if (e.key === "ArrowUp" && !editingId && !draft && pendingAttachments.length === 0) {
+      const last = [...messages].reverse().find((m) => m.senderType === ownSender);
+      if (last && canEdit(last)) {
+        e.preventDefault();
+        beginEdit(last);
+      }
     }
   }
 
@@ -271,6 +352,8 @@ export function ChatThread({
             clientAvatarUrl={clientAvatarUrl ?? null}
             adminAvatarUrl={adminAvatarUrl ?? null}
             clientName={clientName ?? otherPartyName}
+            editing={m.id === editingId}
+            onEdit={canEdit(m) ? () => beginEdit(m) : undefined}
           />
         ))}
 
@@ -309,19 +392,25 @@ export function ChatThread({
       {/* Composer */}
       <div data-chat="composer" className="rule-thin border-t">
         <div className="px-4 py-3">
+          {editingId && (
+            <div className="font-mono text-[0.75rem] uppercase tracking-[0.12em] text-accent mb-1">
+              Editing message
+            </div>
+          )}
           <textarea
             ref={textareaRef}
             value={draft}
             onChange={handleDraftChange}
             onKeyDown={handleKeyDown}
-            placeholder="Type a message…"
+            placeholder={editingId ? "Edit your message…" : "Type a message…"}
             rows={2}
             className="input-line resize-none w-full"
             style={{ borderBottom: "none" }}
-            disabled={sending}
+            disabled={sending || savingEdit}
+            aria-label={editingId ? "Edit message" : "Message"}
           />
 
-          {pendingAttachments.length > 0 && (
+          {!editingId && pendingAttachments.length > 0 && (
             <div className="flex flex-wrap gap-2 mt-2 mb-1">
               {pendingAttachments.map((a, i) => (
                 <span
@@ -363,27 +452,50 @@ export function ChatThread({
             className="hidden"
             onChange={(e) => handleFilesPicked(e.target.files)}
           />
-          <button
-            type="button"
-            className="btn-ghost whitespace-nowrap shrink-0"
-            disabled={uploading}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            {uploading ? "Uploading…" : "↳ Attach"}
-          </button>
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="font-mono text-[0.8125rem] text-ink-fade hidden md:inline truncate min-w-0">
-              Enter to send · Shift+Enter newline
-            </span>
-            <button
-              type="button"
-              onClick={handleSend}
-              disabled={sending || uploading || (!draft.trim() && pendingAttachments.length === 0)}
-              className="btn-dispatch whitespace-nowrap shrink-0"
-            >
-              {sending ? "Sending…" : "Send →"}
-            </button>
-          </div>
+          {editingId ? (
+            <>
+              <button type="button" className="btn-ghost whitespace-nowrap shrink-0" onClick={cancelEdit}>
+                Cancel
+              </button>
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="font-mono text-[0.8125rem] text-ink-fade hidden md:inline truncate min-w-0">
+                  Enter to save · Esc to cancel
+                </span>
+                <button
+                  type="button"
+                  onClick={handleSaveEdit}
+                  disabled={savingEdit || !canSaveEdit}
+                  className="btn-dispatch whitespace-nowrap shrink-0"
+                >
+                  {savingEdit ? "Saving…" : "Save"}
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="btn-ghost whitespace-nowrap shrink-0"
+                disabled={uploading}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                {uploading ? "Uploading…" : "↳ Attach"}
+              </button>
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="font-mono text-[0.8125rem] text-ink-fade hidden md:inline truncate min-w-0">
+                  Enter to send · Shift+Enter newline
+                </span>
+                <button
+                  type="button"
+                  onClick={handleSend}
+                  disabled={sending || uploading || (!draft.trim() && pendingAttachments.length === 0)}
+                  className="btn-dispatch whitespace-nowrap shrink-0"
+                >
+                  {sending ? "Sending…" : "Send →"}
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>
@@ -399,6 +511,10 @@ interface MessageBlockProps {
   clientAvatarUrl: string | null;
   adminAvatarUrl: string | null;
   clientName?: string;
+  /** This message is open in the composer for editing. */
+  editing?: boolean;
+  /** Present when the viewer may edit this message. */
+  onEdit?: () => void;
 }
 
 function MessageBlock({
@@ -407,6 +523,8 @@ function MessageBlock({
   clientAvatarUrl,
   adminAvatarUrl,
   clientName,
+  editing = false,
+  onEdit,
 }: MessageBlockProps) {
   const isFromViewer =
     (viewerType === "client" && message.senderType === "CLIENT") ||
@@ -453,6 +571,14 @@ function MessageBlock({
         >
           {formatTime(message.createdAt)}
         </time>
+        {message.editedAt && (
+          <span
+            className="font-mono text-[0.75rem] text-ink-fade"
+            title={`Edited ${formatTime(message.editedAt)}`}
+          >
+            (edited)
+          </span>
+        )}
       </div>
 
       {/* Body */}
@@ -471,6 +597,7 @@ function MessageBlock({
             isFromViewer
               ? "bg-accent-fill text-onAccent rounded-br-md"
               : "bg-parchment text-ink border border-rule-soft rounded-bl-md",
+            editing ? "ring-2 ring-accent ring-offset-2 ring-offset-parchment-warm" : "",
           ].join(" ")}
         >
           {message.body}
@@ -495,11 +622,24 @@ function MessageBlock({
           </div>
         )}
 
-        {/* Read receipt, only for sent messages */}
-        {isFromViewer && message.readAt && (
-          <span className="font-mono text-[0.75rem] text-ink-fade mt-1 inline-block">
-            ─ read {formatTime(message.readAt)}
-          </span>
+        {/* Read receipt and edit link, only for sent messages */}
+        {isFromViewer && (message.readAt || onEdit) && (
+          <div className="flex items-center justify-end gap-3 mt-1">
+            {onEdit && !editing && (
+              <button
+                type="button"
+                onClick={onEdit}
+                className="font-mono text-[0.75rem] text-ink-mute hover:text-accent focus-visible:text-accent underline-offset-2 hover:underline min-h-[24px]"
+              >
+                Edit
+              </button>
+            )}
+            {message.readAt && (
+              <span className="font-mono text-[0.75rem] text-ink-fade">
+                ─ read {formatTime(message.readAt)}
+              </span>
+            )}
+          </div>
         )}
       </div>
     </article>

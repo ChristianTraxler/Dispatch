@@ -1,5 +1,6 @@
 "use client";
 
+import { saveMessageEdit } from "@/lib/message-edit";
 import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
@@ -265,6 +266,18 @@ export function AdminQuickChatLauncher({ adminAvatarUrl = "/icon.png" }: { admin
     }
   }, [refreshUnread]);
 
+  const editMessage = useCallback(async (id: string, body: string) => {
+    const ticketId = ticketIdRef.current;
+    if (!ticketId) return false;
+    const saved = await saveMessageEdit(`/api/admin/tickets/${ticketId}/messages/${id}`, body);
+    if (!saved) return false;
+    setState((s) =>
+      s.kind === "open"
+        ? { ...s, messages: s.messages.map((m) => (m.id === id ? { ...m, ...saved } : m)) }
+        : s,
+    );
+  }, []);
+
   const sendMessage = useCallback(
     async (data: { body: string; attachments: ChatAttachment[] }) => {
       const ticketId = ticketIdRef.current;
@@ -349,7 +362,9 @@ export function AdminQuickChatLauncher({ adminAvatarUrl = "/icon.png" }: { admin
         return {
           ...s,
           messages: s.messages.map((m) =>
-            m.id === row.id ? { ...m, readAt: row.read_at, body: row.body } : m,
+            m.id === row.id
+              ? { ...m, readAt: row.read_at, body: row.body, editedAt: row.edited_at ?? null }
+              : m,
           ),
         };
       });
@@ -694,6 +709,7 @@ export function AdminQuickChatLauncher({ adminAvatarUrl = "/icon.png" }: { admin
               otherPartyName={state.clientName}
               otherPartyOnline={otherPartyOnline || ticketChannelOnline}
               onSendMessage={state.ended ? undefined : sendMessage}
+              onEditMessage={editMessage}
               clientAvatarUrl={state.clientAvatarUrl}
               adminAvatarUrl={adminAvatarUrl}
               clientName={state.clientName}
